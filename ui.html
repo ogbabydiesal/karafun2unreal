@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KaraFun OSC</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #6b3fd4; --accent-soft: #efe9fb; --ok: #1f8a4c; --warn: #b7791f; --err: #c0392b;
+    --input: #ffffff; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1d; --text: #ecece8; --muted: #9a9a93; --line: #33332f;
+      --accent: #a68af0; --accent-soft: #2a2340; --ok: #4cc37f; --warn: #e0a84a; --err: #ef6b5b;
+      --input: #262624;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 32px; display: grid; gap: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+  .dot.connected { background: var(--ok); }
+  .now { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  .now .title { font-size: 18px; font-weight: 600; }
+  .now .artist { color: var(--muted); }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+  label.field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  input[type=text], input[type=number] {
+    font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--line);
+    border-radius: 6px; padding: 7px 9px; min-width: 0;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input.bad { border-color: var(--err); outline-color: var(--err); }
+  #host { width: 200px; } #port { width: 110px; }
+  button {
+    font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  .saved { font-size: 12px; color: var(--muted); min-height: 1em; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 8px 8px; }
+  td { padding: 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+  td.when { color: var(--muted); font-size: 13px; }
+  td.when .args { display: block; font-family: var(--mono); font-size: 12px; color: var(--text); opacity: 0.8; }
+  td input[type=text] { width: 100%; font-family: var(--mono); font-size: 13px; }
+  tr.off td.addr input, tr.off td.when { opacity: 0.45; }
+  .switch { position: relative; width: 36px; height: 20px; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: var(--line); border-radius: 999px; transition: background .15s; cursor: pointer; }
+  .switch span::after { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .15s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(16px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #log { font-family: var(--mono); font-size: 12.5px; height: 220px; overflow: auto; background: var(--input); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  #log div { white-space: pre-wrap; word-break: break-all; }
+  #log .t { color: var(--muted); margin-right: 8px; }
+  #log .k { display: inline-block; min-width: 44px; margin-right: 6px; font-weight: 600; }
+  #log .osc .k { color: var(--accent); } #log .test .k { color: var(--warn); } #log .error .k { color: var(--err); } #log .info .k { color: var(--muted); }
+  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .head h2 { margin: 0; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+  @media (max-width: 620px) {
+    thead { display: none; }
+    tr { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+    td { border: 0; padding: 0; }
+    td.when { grid-column: 1 / -1; order: 3; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>KaraFun OSC</h1>
+    <span class="pill"><span class="dot" id="dot"></span><span id="detail">Starting…</span></span>
+  </header>
+
+  <section>
+    <h2>Now playing</h2>
+    <div class="now">
+      <span class="title" id="title">Nothing loaded</span>
+      <span class="artist" id="artist"></span>
+      <span class="badge" id="state" hidden></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Send to</h2>
+    <div class="row">
+      <label class="field">IP address
+        <input type="text" id="host" spellcheck="false" autocomplete="off">
+      </label>
+      <label class="field">UDP port
+        <input type="number" id="port" min="1" max="65535">
+      </label>
+      <span class="saved" id="saved"></span>
+    </div>
+    <p class="hint">Use <code>127.0.0.1</code> when Max runs on this computer. The port must match Max's <code>[udpreceive]</code>.</p>
+  </section>
+
+  <section>
+    <div class="head">
+      <h2>Messages</h2>
+      <button id="reset" title="Restore default addresses and turn everything on">Reset to defaults</button>
+    </div>
+    <table>
+      <thead><tr><th>On</th><th>OSC address</th><th>Sent when</th><th></th></tr></thead>
+      <tbody id="messages"></tbody>
+    </table>
+    <p class="hint">Addresses must start with <code>/</code>. Changes save automatically and apply immediately.</p>
+  </section>
+
+  <section>
+    <div class="head">
+      <h2>Activity</h2>
+      <button id="clear">Clear</button>
+    </div>
+    <div id="log" aria-live="polite"></div>
+  </section>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let config, defaults, messages;
+  let saveTimer;
+
+  function el(tag, props = {}, ...kids) {
+    const n = Object.assign(document.createElement(tag), props);
+    for (const k of kids) n.append(k);
+    return n;
+  }
+
+  function renderStatus(s) {
+    $("dot").className = "dot" + (s.karafun === "connected" ? " connected" : "");
+    $("detail").textContent = s.detail;
+    $("title").textContent = s.track ? s.track.title || "(untitled)" : "Nothing loaded";
+    $("artist").textContent = s.track ? s.track.artist : "";
+    $("state").hidden = !s.state;
+    $("state").textContent = s.state || "";
+  }
+
+  function renderConfig() {
+    $("host").value = config.host;
+    $("port").value = config.port;
+    const body = $("messages");
+    body.replaceChildren();
+    for (const [key, m] of Object.entries(messages)) {
+      const c = config.messages[key];
+      const toggle = el("input", { type: "checkbox", checked: c.enabled });
+      toggle.setAttribute("aria-label", `Send ${key}`);
+      const addr = el("input", { type: "text", value: c.address, spellcheck: false });
+      addr.setAttribute("aria-label", `${key} OSC address`);
+      const tr = el("tr", { className: c.enabled ? "" : "off" },
+        el("td", {}, el("label", { className: "switch" }, toggle, el("span"))),
+        el("td", { className: "addr" }, addr),
+        el("td", { className: "when" }, m.when,
+          m.args.length ? el("span", { className: "args", textContent: "args: " + m.args.join(", ") }) : ""),
+        el("td", {}, el("button", { textContent: "Test", title: "Send this message now", onclick: () => test(key) })));
+      toggle.onchange = () => { c.enabled = toggle.checked; tr.className = c.enabled ? "" : "off"; queueSave(); };
+      addr.oninput = () => {
+        const ok = /^\/\S*$/.test(addr.value.trim());
+        addr.classList.toggle("bad", !ok);
+        if (ok) { c.address = addr.value.trim(); queueSave(); }
+      };
+      body.append(tr);
+    }
+  }
+
+  function queueSave() {
+    $("saved").textContent = "Saving…";
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 400);
+  }
+
+  async function save() {
+    const res = await fetch("/api/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(config) });
+    $("saved").textContent = res.ok ? "Saved" : "Could not save";
+  }
+
+  function test(key) {
+    fetch("/api/test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }) });
+  }
+
+  function addLog(e) {
+    const box = $("log");
+    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    const time = new Date(e.t).toLocaleTimeString([], { hour12: false });
+    box.append(el("div", { className: e.kind }, el("span", { className: "t", textContent: time }),
+      el("span", { className: "k", textContent: e.kind }), e.text));
+    while (box.childElementCount > 300) box.firstChild.remove();
+    if (stick) box.scrollTop = box.scrollHeight;
+  }
+
+  $("host").oninput = () => {
+    const v = $("host").value.trim();
+    $("host").classList.toggle("bad", !v);
+    if (v) { config.host = v; queueSave(); }
+  };
+  $("port").oninput = () => {
+    const v = Number($("port").value);
+    const ok = Number.isInteger(v) && v >= 1 && v <= 65535;
+    $("port").classList.toggle("bad", !ok);
+    if (ok) { config.port = v; queueSave(); }
+  };
+  $("reset").onclick = () => {
+    config.messages = structuredClone(defaults.messages);
+    renderConfig();
+    queueSave();
+  };
+  $("clear").onclick = () => $("log").replaceChildren();
+
+  (async () => {
+    const s = await (await fetch("/api/state")).json();
+    ({ config, defaults, messages } = s);
+    renderConfig();
+    renderStatus(s.status);
+    s.recent.forEach(addLog);
+    const ev = new EventSource("/api/events");
+    ev.addEventListener("status", (e) => renderStatus(JSON.parse(e.data)));
+    ev.addEventListener("log", (e) => addLog(JSON.parse(e.data)));
+    ev.onerror = () => renderStatus({ karafun: "down", detail: "KaraFun OSC is not running. Start it again to reconnect." });
+    ev.onopen = async () => renderStatus((await (await fetch("/api/state")).json()).status);
+  })();
+</script>
+</body>
+</html>

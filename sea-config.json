@@ -1,0 +1,9 @@
+{
+  "main": "app.js",
+  "output": "dist/sea-prep.blob",
+  "disableExperimentalSEAWarning": true,
+  "useCodeCache": false,
+  "assets": {
+    "ui.html": "ui.html"
+  }
+}
